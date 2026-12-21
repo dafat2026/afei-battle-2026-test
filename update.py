@@ -48,7 +48,7 @@ def main():
  cal=pd.date_range(BASE,cutoff); data=dict(old); data['dates']=cal.strftime('%Y-%m-%d').tolist()
  data['series'],ledger,risk=calculate(raw,idx,cal,players,bench,ticker)
  data['risk']=risk
- data['source']='V1.7.2 股數帳務試算｜除息日再投入｜小韭菜沿用扣20百分點'
+ data['source']='V1.7.3 股數帳務試算｜除息日再投入｜小韭菜沿用扣20百分點'
  payload=json.dumps(data,ensure_ascii=False,separators=(',',':')).replace('<','\\u003c'); html=re.sub(r'(<script type="application/json" id="market">).*?(</script>)',lambda m:m[1]+payload+m[2],html,flags=re.S).replace('V1.6','V1.7')
  if a.offline:
   for n,series in data['series'].items():
