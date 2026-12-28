@@ -17,6 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   update:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment:
@@ -28,37 +29,48 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r requirements.txt
-      - run: python -m unittest test_finance test_reliability
+      - run: python -m unittest discover
       - run: python update.py --offline
       - name: Fetch and validate
+        env:
+          AFEI_PUBLIC_KEY: ${{ vars.AFEI_PUBLIC_KEY }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then python update.py --force; else python update.py; fi
-      - name: Detect changes
-        id: changes
+      - name: Prepare both versions
+        id: prepare
         run: |
-          git add index.html market.json market_data index_history.csv ledger.json
-          if [ -f update_status.json ]; then git add update_status.json; fi
-          if git diff --cached --quiet; then echo 'publish=false' >> "$GITHUB_OUTPUT"; else echo 'publish=true' >> "$GITHUB_OUTPUT"; fi
-      - if: steps.changes.outputs.publish == 'true'
-        run: mkdir -p site && cp index.html site/index.html
-      - if: steps.changes.outputs.publish == 'true'
+          if test -d candidate; then
+            mkdir site previous
+            cp index.html previous/
+            cp candidate/index.html site/
+            echo 'publish=true' >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.prepare.outputs.publish == 'true'
         uses: actions/configure-pages@v5
-      - if: steps.changes.outputs.publish == 'true'
+      - if: steps.prepare.outputs.publish == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: previous
+          name: previous-pages
+      - if: steps.prepare.outputs.publish == 'true'
         uses: actions/upload-pages-artifact@v3
         with:
           path: site
-      - if: steps.changes.outputs.publish == 'true'
-        uses: actions/deploy-pages@v4
-        id: deploy
-      - name: Save published data
-        if: steps.changes.outputs.publish == 'true'
+      - name: Save validated version
+        if: steps.prepare.outputs.publish == 'true'
+        id: save
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'Update competition market data'
-          git push
-      - name: Failure summary
-        if: failure()
-        run: |
-          echo '## 阿肥行情更新失敗' >> "$GITHUB_STEP_SUMMARY"
-          echo '請檢查失敗步驟；下一次排程將重試。若發布已成功但提交失敗，下一次會重新發布。' >> "$GITHUB_STEP_SUMMARY"
+          python release.py
+      - if: steps.save.outputs.sha
+        uses: actions/deploy-pages@v4
+        id: deploy
+      - name: Recover previous Git snapshot
+        if: failure() && steps.save.outputs.sha && steps.deploy.outcome == 'failure'
+        run: python release.py "${{ steps.save.outputs.sha }}"
+      - name: Restore previous Pages artifact
+        if: failure() && steps.save.outputs.sha && steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: previous-pages
