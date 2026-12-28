@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-Hant"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>阿肥｜離線行情簽核</title>
+<style>
+body{background:#101827;color:#f2f6fa;max-width:900px;margin:auto;padding:24px;font:16px/1.6 system-ui}
+fieldset{border:1px solid #526277;border-radius:14px;margin:1rem 0;background:#192639}
+legend,a{color:#ffda83}label{display:inline-grid;margin:6px;max-width:100%}
+input,select,button{background:#101827;color:white;border:1px solid #658098;border-radius:6px;font:inherit;padding:6px;max-width:100%}
+button{background:#ffda83;color:#101827;cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere}small{color:#b7cee1}
+</style>
+<h1>2026 行情簽核</h1>
+<p>只限可信任的本機副本。先載入最新紀錄，核對原值、來源及原因。私鑰只在本頁使用，請勿上傳。簽署後仍須提交日誌供更新端驗證。</p>
+<fieldset><legend>1　核對操作紀錄</legend>
+<label>現有 approvals.jsonl<input type="file" id="history"></label>
+<label><input type="checkbox" id="empty">確認首次建立，尚無日誌</label>
+<details><summary>檢視既有紀錄（更新端會驗簽）</summary><pre id="past"></pre></details></fieldset>
+<fieldset><legend>2　單筆或批次加入</legend>
+<label>操作<select id="op"><option value="correct">歷史更正並鎖定</option><option value="lock">補登或鎖定</option><option value="revoke">撤銷鎖定</option></select></label>
+<label>代號<input id="ticker" placeholder="00713.TW"></label><label>日期<input type="date" id="date"></label>
+<label>欄位<select id="field"><option>Close</option><option>Dividends</option><option>Capital Gains</option><option>Stock Splits</option><option>TAIEX_Total_Return</option><option>NoFixing</option></select></label>
+<label>原始完整值（更正必填）<input id="old"></label><label>新值（撤銷填 0）<input id="value"></label>
+<label>證據來源<input id="source"></label><label>原因<input id="reason"></label>
+<button id="add">加入待簽清單</button><hr>
+<label>UTF-8 CSV<input type="file" id="csv" accept=".csv"></label><button id="import">匯入整批</button>
+<p>第一列須為 <code>op,ticker,date,field,old,value,source,reason</code></p>
+<small>操作使用 correct、lock、revoke。日期用 YYYY-MM-DD。NoFixing 僅限經證據確認無定盤的共同休市日，使用 lock，值為 1。撤銷不回溯已發布帳務。</small></fieldset>
+<fieldset><legend>3　單一管理員核准</legend>
+<pre id="preview"></pre><button id="clear">清空待簽清單</button>
+<label>Ed25519 私鑰（PKCS#8 PEM）<input type="file" id="key"></label>
+<button id="sign">核准並下載 approvals.jsonl</button></fieldset>
+<pre role="status" id="status"></pre>
+<script src="quotes-admin.js"></script></html>

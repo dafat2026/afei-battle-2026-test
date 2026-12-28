@@ -1,4 +1,4 @@
-from approvals import checkpoint
+from approvals import checkpoint, load, corrected
 import argparse
 import json
 import re
@@ -39,7 +39,14 @@ def main():
     ap.add_argument("--offline", action="store_true")
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--overlap", type=int, default=14)
+    ap.add_argument(
+        "--corrections-only",
+        action="store_true",
+        help="Stage signed historical corrections at the existing cutoffs without downloading",
+    )
     a = ap.parse_args()
+    if a.offline and a.corrections_only:
+        ap.error("choose one mode")
     html = (P / "index.html").read_text()
     old = json.loads(
         re.search(
@@ -57,8 +64,17 @@ def main():
     idx = read(P / "index_history.csv")
     meta_path = P / "update_status.json"
     previous = json.loads(meta_path.read_text()) if meta_path.exists() else {}
+    journal = checkpoint(previous) if not a.offline else {}
+    pending = {}
+    locks = load(pending, previous.get("journal_size", 0)) if not a.offline else {}
+    if a.corrections_only:
+        if not pending:
+            raise ValueError("no new signed corrections")
+        target = {k: previous[k] for k in ("tw", "us")}
+        cutoff = old["dates"][-1]
     if (
         not a.offline
+        and not pending
         and not a.force
         and all(previous.get(k, "") >= v for k, v in target.items())
     ):
@@ -69,10 +85,32 @@ def main():
     if a.offline:
         cutoff = old["dates"][-1]
     else:
-        journal = checkpoint(previous)
         validate(raw, idx, previous)
+        for t, day, field in locks:
+            if t not in raw and t != "MFI94U":
+                raise ValueError("unknown approved ticker " + t)
+            if field == "NoFixing" and day in raw[t].index:
+                raise ValueError("cannot exclude existing FX quote")
+        if pending:
+            historic = pd.DatetimeIndex(old["dates"])
+            baseline = calculate(raw, idx, historic, players, bench, ticker)[0]
+            if baseline != old["series"]:
+                raise ValueError("baseline performance mismatch")
+            raw, idx = corrected(raw, idx, pending, log)
+            validate(raw, idx, previous)
+            approved = calculate(raw, idx, historic, players, bench, ticker)[0]
         try:
-            raw, idx = collect(raw, idx, target, log, a.overlap)
+            if not a.corrections_only:
+                raw, idx = collect(
+                    raw,
+                    idx,
+                    target,
+                    log,
+                    a.overlap,
+                    **({"locks": locks} if locks else {}),
+                )
+            if checkpoint(previous) != journal:
+                raise ValueError("approval log changed during run")
         finally:
             print(json.dumps(log, ensure_ascii=False))
         validate(raw, idx, target)
@@ -108,7 +146,14 @@ def main():
     # provisional valuation in Git and report every change to the unfinished day.
     final = min(previous["tw"], previous["us"])
     for n, series in data["series"].items():
-        for day, before, after in zip(old["dates"], old["series"][n], series):
+        for pos, (day, before, after) in enumerate(
+            zip(old["dates"], old["series"][n], series)
+        ):
+            if pending:
+                expected = approved[n][pos]
+                if before != expected:
+                    log.append(["approved revaluation", n, day, before, expected])
+                before = expected
             if before == after:
                 continue
             if day <= final:

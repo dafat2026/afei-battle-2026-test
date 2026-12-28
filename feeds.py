@@ -35,12 +35,26 @@ def roc(s):
 
 
 def parse(t, j):
+    if str(j.get("stat", "ok")).lower() != "ok":
+        raise ValueError("official API status")
+    if t.endswith(".TWO") and j.get("code", t.split(".")[0]) != t.split(".")[0]:
+        raise ValueError("TPEx code")
     if t.endswith(".TWO"):
         j = j["tables"][0]
         if not j["subtitle"].startswith(t.split(".")[0] + " "):
             raise ValueError("TPEx symbol")
     elif t not in ("MFI94U", "^TWII") and t.split(".")[0] not in j["title"].split():
         raise ValueError("TWSE symbol")
+    fields = j.get("fields")
+    if fields:
+        expected = {"MFI94U": (1, "報酬指數"), "^TWII": (4, "收盤指數")}.get(
+            t, (6, "收盤")
+        )
+        if expected[1] not in fields[expected[0]] or (
+            expected[0] == 6
+            and fields[1] != ("成交張數" if t.endswith(".TWO") else "成交股數")
+        ):
+            raise ValueError("official schema")
     values = {}
     for row in j["data"]:
         day = roc(row[0])
@@ -80,7 +94,10 @@ def month(t, m):
             date=m.strftime("%Y%m01"),
             **({"stockNo": code} if "." in t else {}),
         )
-    return parse(t, j)
+    result = parse(t, j)
+    if not (result.index.to_period("M") == m).all():
+        raise ValueError("wrong response month")
+    return result
 
 
 def official(t, d):
@@ -96,7 +113,12 @@ def distributions(start, end):
         startDate=start.strftime("%Y%m%d"),
         endDate=end.strftime("%Y%m%d"),
     )
-    if j.get("status") != "ok" or not j["data"]:
+    if (
+        j.get("status") != "ok"
+        or not j["data"]
+        or j["fields"][2] != "除息交易日"
+        or "收益分配金額" not in j["fields"][5]
+    ):
         raise ValueError("ETF distribution feed unavailable")
     return {
         (r[0] + ".TW", roc(r[2])): float(r[5].replace(",", ""))

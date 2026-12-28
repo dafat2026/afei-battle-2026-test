@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   update:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.repository == 'dafat2026/afei-battle-2026-test'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment:
@@ -28,6 +28,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - run: python release.py check
       - run: pip install -r requirements.txt
       - run: python -m unittest discover
       - run: python update.py --offline
@@ -66,11 +67,19 @@ jobs:
       - if: steps.save.outputs.sha
         uses: actions/deploy-pages@v4
         id: deploy
-      - name: Recover previous Git snapshot
-        if: failure() && steps.save.outputs.sha && steps.deploy.outcome == 'failure'
-        run: python release.py "${{ steps.save.outputs.sha }}"
+      - name: Confirm publication
+        if: success() && steps.deploy.outcome == 'success'
+        run: python release.py published "${{ steps.save.outputs.sha }}"
       - name: Restore previous Pages artifact
+        id: restore
         if: failure() && steps.save.outputs.sha && steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v4
         with:
           artifact_name: previous-pages
+      - name: Recover Git only after confirmed Pages restoration
+        if: failure() && steps.restore.outcome == 'success'
+        run: python release.py restored "${{ steps.save.outputs.sha }}"
+      - name: Report interruption or failed recovery
+        if: always() && (failure() || cancelled())
+        run: |
+          echo "Release interrupted or failed. Check main for .release-pending.json and reconcile Pages before retrying." >> "$GITHUB_STEP_SUMMARY"

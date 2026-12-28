@@ -38,10 +38,10 @@ def signature(data, key, sig=None):
         )
 
 
-def replay(entries, key):
+def replay(entries, key, pending=None, offset=0):
     active = {}
     prev = ""
-    for item in entries:
+    for i, item in enumerate(entries):
         record = item["record"]
         if record["previous"] != prev or not key:
             raise ValueError("journal chain or admin key missing")
@@ -54,15 +54,32 @@ def replay(entries, key):
             or not "2025-12-31" <= d <= "2026-12-31"
         ):
             raise ValueError("date or evidence")
-        if (
+        if f == "NoFixing" and t == "TWD=X":
+            from fx_calendar import joint_closures
+
+            if pd.Timestamp(d) not in joint_closures():
+                raise ValueError("not joint holiday")
+        elif (
             f not in FIELDS
             or (t == "MFI94U") != (f == "TAIEX_Total_Return")
             or (t in ("TWD=X", "^TWII") and f != "Close")
         ):
             raise ValueError("field")
         k = t, pd.Timestamp(d), f
-        if record["op"] == "lock":
-            v = record["value"]
+        if record["op"] in ("lock", "correct"):
+            v = float(record["value"])
+            if f == "NoFixing" and v != 1:
+                raise ValueError("invalid exception")
+            if record["op"] == "correct":
+                if (
+                    f
+                    not in ("Close", "Dividends", "Capital Gains", "TAIEX_Total_Return")
+                    or not math.isfinite(float(record["old"]))
+                    or not pd.Timestamp(record["time"]).tzinfo
+                ):
+                    raise ValueError("invalid correction")
+                if pending is not None and i >= offset:
+                    pending[k] = record
             if (
                 k in active
                 or not math.isfinite(v)
@@ -73,19 +90,26 @@ def replay(entries, key):
             active[k] = v
         elif record["op"] == "revoke":
             del active[k]
+            if pending is not None:
+                pending.pop(k, None)
         else:
             raise ValueError("invalid operation")
         prev = hashlib.sha256(encode(item)).hexdigest()
+    for t, d, f in active:
+        if f == "NoFixing" and (t, d, "Close") in active:
+            raise ValueError("cannot approve both quote and no fixing")
     return active, prev
 
 
-def load():
+def load(pending=None, offset=0):
     if not LOG.exists():
         return {}
     with tempfile.TemporaryDirectory() as tmp:
         key = Path(tmp) / "admin.pem"
         key.write_text(os.environ["AFEI_PUBLIC_KEY"])
-        return replay([json.loads(x) for x in LOG.read_text().splitlines()], key)[0]
+        return replay(
+            [json.loads(x) for x in LOG.read_text().splitlines()], key, pending, offset
+        )[0]
 
 
 if __name__ == "__main__":
@@ -128,3 +152,21 @@ def checkpoint(previous):
     ):
         raise ValueError("published approval history changed")
     return dict(journal_size=len(entries), journal_digest=digest(entries))
+
+
+def corrected(raw, idx, pending, log):
+    """Copy only after every expected old value matches the approved record."""
+    tables = {**raw, "MFI94U": idx}
+    for (t, d, f), entry in pending.items():
+        if t not in tables or d not in tables[t].index or f not in tables[t]:
+            raise ValueError("unknown history cell")
+        if float(tables[t].at[d, f]) != float(entry["old"]):
+            raise ValueError(f"{t} {d.date()} {f}: stale old value")
+    result = dict(tables)
+    for t in {k[0] for k in pending}:
+        result[t] = tables[t].copy()
+    for (t, d, f), entry in pending.items():
+        result[t].at[d, f] = float(entry["value"])
+        log.append(["approved correction", entry])
+    idx = result.pop("MFI94U")
+    return result, idx

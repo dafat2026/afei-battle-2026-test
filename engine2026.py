@@ -1,3 +1,4 @@
+from fx_calendar import fx_sessions, reason, NO_FIXING
 import math
 import time
 import pandas as pd
@@ -14,13 +15,12 @@ def valid(x):
     return pd.notna(x) and math.isfinite(x) and x > 0
 
 
-def fx_check(d, start, end):
-    # No synthetic fixes, including holidays without an approved fixing calendar.
-    expected = pd.bdate_range(start, end)
+def fx_check(d, start, end, locks=None):
+    expected = fx_sessions(start, end, locks)
     missing = expected.difference(d.index)
     if len(missing) or not d.index.is_unique or not d.Close.map(valid).all():
         raise ValueError(f"FX invalid or missing {missing.tolist()}")
-    if d.index.max() < end - pd.Timedelta(days=1):
+    if len(expected) and d.index.max() < expected[-1]:
         raise ValueError("FX stale")
 
 
@@ -81,7 +81,9 @@ def merge(t, old, new, days, locks, payouts, official, log, actions=None):
                 row[col] = lock
                 log.append([t, str(d.date()), "admin price"])
             elif not valid(price) or (security and not valid(row.get("Volume"))):
-                if t == FX or (t != INDEX and market(t) != "tw"):
+                if t == FX:
+                    raise ValueError(reason(d))
+                if t != INDEX and market(t) != "tw":
                     raise ValueError("missing or invalid price")
                 quote = official(t, d)
                 for k, v in quote.items():
@@ -160,7 +162,7 @@ def collect(
             bad.append("date regression " + t)
             continue
         days = (
-            pd.bdate_range(start, end)
+            fx_sessions(start, end, locks)
             if t == FX
             else sessions("tw" if t == INDEX else market(t), end)
         )
@@ -192,6 +194,22 @@ def collect(
                         new = pd.DataFrame()
                     if new.empty and attempt < 2:
                         raise ValueError("empty feed")
+                if t == FX:
+                    for day in pd.bdate_range(start, end).difference(days):
+                        if day in old.index or (
+                            day in new.index and valid(new.at[day, "Close"])
+                        ):
+                            raise ValueError(
+                                f"{day.date()} quoted FX day conflicts with calendar"
+                            )
+                        log.append(
+                            [
+                                t,
+                                str(day.date()),
+                                "no fixing",
+                                "calendar" if day in NO_FIXING else "signed exception",
+                            ]
+                        )
                 payouts = (
                     payout(start, end)
                     if t.startswith("00") and t.endswith(".TW")
@@ -213,7 +231,7 @@ def collect(
                         raise ValueError("event outside market calendar")
                 data = merge(t, old, new, days, locks, payouts, official, log, actions)
                 if t == FX:
-                    fx_check(data, start, end)
+                    fx_check(data, start, end, locks)
                 field = "TAIEX_Total_Return" if t == INDEX else "Close"
                 if not data[field].map(valid).all():
                     raise ValueError("invalid history")
