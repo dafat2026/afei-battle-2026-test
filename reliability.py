@@ -24,7 +24,9 @@ def validate(raw,idx,target):
     for t,d in raw.items():
         if not d.index.is_unique or pd.Timestamp(BASE) not in d.index or not (d.Close>0).all(): raise ValueError(t+' invalid prices')
         if t=='TWD=X':
-            if d.index[-1]<pd.Timestamp(max(target.values()))-pd.Timedelta(days=1): raise ValueError('FX stale')
+            if 'fx' in target:
+                if d.index[-1]!=pd.Timestamp(target['fx']): raise ValueError('FX cutoff mismatch')
+            elif d.index[-1]<pd.Timestamp(max(target.values()))-pd.Timedelta(days=1): raise ValueError('FX stale')
             continue
         k=market(t); expected=sessions(k,target[k]); missing=expected.difference(d.index)
         if len(missing): raise ValueError(f'{t} missing sessions: {missing.tolist()}')
