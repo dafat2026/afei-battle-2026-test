@@ -151,7 +151,7 @@ def collect(
     bad = []
     for t, old in sorted({**raw, INDEX: idx}.items()):
         end = pd.Timestamp(
-            max(target.values())
+            target.get("fx", max(target.values()))
             if t == FX
             else target["tw" if t == INDEX else market(t)]
         )

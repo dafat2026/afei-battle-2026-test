@@ -34,3 +34,13 @@ def reason(d):
         if d in joint_closures()
         else "missing FX close"
     )
+
+
+def completed_fx_day(now, cutoff, locks):
+    """Exclude the open Yahoo TWD=X daily bar (Europe/London)."""
+    local_day = pd.Timestamp(now).tz_convert("Europe/London").date()
+    last = min(pd.Timestamp(cutoff), pd.Timestamp(local_day) - pd.Timedelta(days=1))
+    days = fx_sessions("2025-12-31", last, locks)
+    if days.empty:
+        raise ValueError("no complete FX day")
+    return days[-1].date().isoformat()

@@ -3,6 +3,7 @@ import argparse
 import json
 import re
 from engine2026 import collect
+from fx_calendar import completed_fx_day
 from release import stage
 from pathlib import Path
 from datetime import datetime
@@ -67,11 +68,15 @@ def main():
     journal = checkpoint(previous) if not a.offline else {}
     pending = {}
     locks = load(pending, previous.get("journal_size", 0)) if not a.offline else {}
+    if not a.offline and not a.corrections_only:
+        target["fx"] = completed_fx_day(now, cutoff, locks)
     if a.corrections_only:
         if not pending:
             raise ValueError("no new signed corrections")
         target = {k: previous[k] for k in ("tw", "us")}
         cutoff = old["dates"][-1]
+        if "fx" in previous:
+            target["fx"] = previous["fx"]
     if (
         not a.offline
         and not pending
@@ -144,7 +149,7 @@ def main():
     html = decorate(html, meta)
     # A Taiwan afternoon snapshot still awaits the US close. Archive that
     # provisional valuation in Git and report every change to the unfinished day.
-    final = min(previous["tw"], previous["us"])
+    final = min(previous["tw"], previous["us"], previous.get("fx", previous["tw"]))
     for n, series in data["series"].items():
         for pos, (day, before, after) in enumerate(
             zip(old["dates"], old["series"][n], series)
