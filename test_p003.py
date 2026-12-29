@@ -62,6 +62,12 @@ class Corrections(Isolated):
     def test_signed_revaluation_and_offline(self):
         for f in ["index.html", "index_history.csv", "update_status.json"]:
             shutil.copyfile(update.P / f, f)
+        # This temporary test journal has its own key and starts at entry zero.
+        status = Path("update_status.json")
+        meta = json.loads(status.read_text())
+        for name in ("journal_size", "journal_digest"):
+            meta.pop(name, None)
+        status.write_text(json.dumps(meta))
         shutil.copytree(update.P / "market_data", "market_data")
         src = Path("market_data/00713.TW.csv")
         before = src.read_bytes()

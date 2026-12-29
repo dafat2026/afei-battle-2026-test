@@ -25,7 +25,7 @@ button{background:#ffda83;color:#101827;cursor:pointer}pre{white-space:pre-wrap;
 <button id="add">加入待簽清單</button><hr>
 <label>UTF-8 CSV<input type="file" id="csv" accept=".csv"></label><button id="import">匯入整批</button>
 <p>第一列須為 <code>op,ticker,date,field,old,value,source,reason</code></p>
-<small>操作使用 correct、lock、revoke。日期用 YYYY-MM-DD。NoFixing 僅限經證據確認無定盤的共同休市日，使用 lock，值為 1。撤銷不回溯已發布帳務。</small></fieldset>
+<small>操作使用 correct、lock、revoke。日期用 YYYY-MM-DD。NoFixing 只核准指定日的匯率日線缺報例外，不表示外匯市場休市。限台美股共同休市且查無有效日線收盤時使用 lock，值為 1。撤銷不回溯已發布帳務。</small></fieldset>
 <fieldset><legend>3　單一管理員核准</legend>
 <pre id="preview"></pre><button id="clear">清空待簽清單</button>
 <label>Ed25519 私鑰（PKCS#8 PEM）<input type="file" id="key"></label>

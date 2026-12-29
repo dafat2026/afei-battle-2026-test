@@ -2,7 +2,7 @@ from approvals import checkpoint, load, corrected
 import argparse
 import json
 import re
-from engine2026 import collect
+from engine2026 import collect, fx_warnings
 from fx_calendar import completed_fx_day
 from release import stage
 from pathlib import Path
@@ -119,6 +119,9 @@ def main():
         finally:
             print(json.dumps(log, ensure_ascii=False))
         validate(raw, idx, target)
+        for warning in fx_warnings(raw["TWD=X"]):
+            log.append(warning)
+            print("::warning::" + json.dumps(warning))
     if cutoff < old["dates"][-1]:
         raise ValueError("date regression")
     cal = pd.date_range(BASE, cutoff)

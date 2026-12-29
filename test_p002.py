@@ -327,6 +327,7 @@ class Integration(unittest.TestCase):
                     shutil.copyfile(P / f, root / f)
             with (
                 patch.object(update, "P", root),
+                patch("approvals.LOG", root / "approvals.jsonl"),
                 patch.object(update, "datetime", Clock),
                 patch.object(update, "collect", simulate),
                 patch.object(sys, "argv", ["update.py"]),

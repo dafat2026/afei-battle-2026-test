@@ -30,7 +30,7 @@ def fx_sessions(start, end, locks=None):
 
 def reason(d):
     return (
-        "joint holiday: daily FX fixing unresolved"
+        "joint stock holiday: daily FX close missing"
         if d in joint_closures()
         else "missing FX close"
     )

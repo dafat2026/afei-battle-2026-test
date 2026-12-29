@@ -206,7 +206,7 @@ def collect(
                             [
                                 t,
                                 str(day.date()),
-                                "no fixing",
+                                "daily close missing",
                                 "calendar" if day in NO_FIXING else "signed exception",
                             ]
                         )
@@ -248,3 +248,12 @@ def collect(
         raise ValueError("\n".join(bad))
     idx = result.pop(INDEX)
     return result, idx
+
+
+def fx_warnings(data):
+    """Report anomalous source values without changing the pricing input."""
+    if "Low" not in data:
+        return
+    for day, row in data.loc[data.Close < data.Low].iterrows():
+        if valid(row.Close) and valid(row.Low):
+            yield [FX, str(day.date()), "FX_CLOSE_BELOW_LOW", float(row.Close), float(row.Low)]
